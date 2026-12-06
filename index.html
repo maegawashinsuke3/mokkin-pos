@@ -340,18 +340,29 @@
 <script>
 "use strict";
 
-/* ================= メニューマスタ(品書き確定版 2026-10-20・税込) ================= */
+/* ================= メニューマスタ(品書き確定版 2026-10-20・税込。2026-12-06 十割を追加・釜揚げを終了) ================= */
 const COURSE_PRICE = 3000;
-const SIZE_UP = { a: 0, b: 400, c: 800, d: 0, e: 400, f: 800 };
+const SIZE_UP = { a: 0, b: 400, c: 800, d: 0, e: 400, f: 800 }; // 二八の盛り増し。十割は行ごとの sizeUp(+500/+1,000)
+/* 行番号(row)はアプリ内の番地で、過去の伝票の計算を変えないよう変えない。紙の番地との対応は FORM_ROWS。
+   boil: 茹でタブの種類(cold=冷・細打ち/juwari=冷・十割/kama=釜揚げ/warm=温) */
 const SIZE_NAME = { a: "普通", b: "大盛", c: "倍盛", d: "普通", e: "大盛", f: "倍盛" };
 const SOBA = [
-  { row: 1, name: "三通り盛り蕎麦", yomi: "みとおりもりそば", temp: "冷", price: 1100, courseDiff: 0 },
-  { row: 2, name: "山かけ蕎麦（冷）", yomi: "", temp: "冷", price: 1450, courseDiff: 350 },
-  { row: 3, name: "釜揚げ蕎麦", yomi: "", temp: "温", price: 1100, courseDiff: 0 },
-  { row: 4, name: "かけ蕎麦", yomi: "", temp: "温", price: 1100, courseDiff: 0 },
-  { row: 5, name: "ニラ蕎麦", yomi: "", temp: "温", price: 1350, courseDiff: 250 },
-  { row: 6, name: "山かけ蕎麦（温）", yomi: "", temp: "温", price: 1450, courseDiff: 350 },
+  { row: 1, name: "三通り盛り蕎麦（二八）", yomi: "みとおりもりそば", temp: "冷", boil: "cold", price: 1100, courseDiff: 0 },
+  { row: 7, name: "三通り盛り蕎麦（十割）", yomi: "数量限定", temp: "冷", boil: "juwari", price: 1400, courseDiff: 300, sizeUp: { b: 500, c: 1000, e: 500, f: 1000 } }, // 2026-12-06〜
+  { row: 2, name: "山かけ蕎麦（冷）", yomi: "", temp: "冷", boil: "cold", price: 1450, courseDiff: 350 },
+  { row: 3, name: "釜揚げ蕎麦", yomi: "", temp: "温", boil: "kama", price: 1100, courseDiff: 0, retired: true }, // 2026-12-06 終了(過去の伝票の計算用に残す)
+  { row: 4, name: "かけ蕎麦", yomi: "", temp: "温", boil: "warm", price: 1100, courseDiff: 0 },
+  { row: 5, name: "ニラ蕎麦", yomi: "", temp: "温", boil: "warm", price: 1350, courseDiff: 250 },
+  { row: 6, name: "山かけ蕎麦（温）", yomi: "", temp: "温", boil: "warm", price: 1450, courseDiff: 350 },
 ];
+const SOBA_ROWS = SOBA.map(s => s.row);
+function sobaOf(row) { return SOBA.find(s => s.row === Number(row)); }
+function sizeUp(s, col) { return s.sizeUp && s.sizeUp[col] != null ? s.sizeUp[col] : SIZE_UP[col]; }
+/* 紙の注文票の行番号 → アプリの行番号(様式ごと)。KIK-2(2026-12-06〜):釜揚げの行を外し、2行目に十割を足した */
+const FORM_ROWS = {
+  "KIK-1": { 1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6 },
+  "KIK-2": { 1: 1, 2: 7, 3: 2, 4: 4, 5: 5, 6: 6 },
+};
 const GOODS = [
   { id: "G1", name: "蕎麦炊きご飯", note: "1日5食", price: 1200 },
   { id: "G2", name: "出汁巻き卵", note: "", price: 800 },
@@ -403,7 +414,8 @@ const ADJUST_PRESETS = [
 const STOCK_ITEMS = [
   { id: "S_HOSO",   name: "細打ち麺",   unit: "玉",  type: "daily" },
   { id: "S_ATSU",   name: "温用麺(助っ人打ち)", unit: "玉", type: "daily" },
-  { id: "S_HIRA",   name: "平打ち麺(釜揚げ用)", unit: "玉", type: "daily" },
+  { id: "S_JUWARI", name: "十割麺",     unit: "玉",  type: "daily" }, // 2026-12-06〜。数量限定。打った日と翌日まで使える(juwariSim。残の計算はそちら)
+  { id: "S_HIRA",   name: "平打ち麺(釜揚げ用)", unit: "玉", type: "daily", retired: true }, // 2026-12-06 釜揚げ終了とともに廃止
   { id: "S_NOKORI", name: "3日目の麺(温用)", unit: "玉", type: "left" }, // 冷に使える日を過ぎて温蕎麦専用になった麺(noodleSimが計算)
   { id: "S_TSUYU",  name: "温つゆ",     unit: "杯",  type: "daily" },
   { id: "S_GOHAN",  name: "蕎麦炊きご飯(浸水)", unit: "食", type: "daily" },
@@ -440,7 +452,8 @@ const SIZE_MULT = { a: 1, b: 1.5, c: 2, d: 1, e: 1.5, f: 2 };
    3日目の麺・温用麺(古い順)→細打ち麺(古い順)の順に減らす。
    細打ち・平打ちは2日目まで冷(釜揚げ)に使い、古い順に減らす。3日目は温用に回る(2026-11-06) */
 const SOBA_RECIPE = {
-  1: [["S_HOSO", "noodle"]],                                               // 三通り盛り
+  1: [["S_HOSO", "noodle"]],                                               // 三通り盛り(二八)
+  7: [["S_JUWARI", "noodle"]],                                             // 三通り盛り(十割)
   2: [["S_HOSO", "noodle"], ["S_TORORO", 1], ["S_EGG", 1]],                // 山かけ(冷)
   3: [["S_HIRA", "noodle"]],                                               // 釜揚げ
   4: [["S_WARM", "noodle"], ["S_TSUYU", 1]],                               // かけ
@@ -586,6 +599,45 @@ function noodleSim(endDate) {
 }
 
 /* 在庫残の計算。daily=当日の入庫-当日の消費 / carry=全入庫-全消費 / 麺は noodleSim */
+/* 十割麺(2026-12-06):打った日と翌日まで使える。古い麺から使い、翌日を過ぎた分は消える。
+   入庫のマイナス(実数合わせ)も古い麺から減らす。足りない分は今日の麺がマイナス(在庫不足)。
+   返り値 {残, うち前日の麺, 今夜で期限の数} */
+const JUWARI_KEEP = 1; // 打った日+1日まで
+function juwariSim(dateStr) {
+  const ins = (DB.intake || []).filter(r => r.item === "S_JUWARI" && r.date <= dateStr);
+  const use = {};
+  for (const sl of DB.slips) {
+    if (sl.status === "void" || sl.date > dateStr) continue;
+    const q = slipConsumption(sl).S_JUWARI;
+    if (q) use[sl.date] = (use[sl.date] || 0) + q;
+  }
+  const days = ins.map(r => r.date).concat(Object.keys(use)).sort();
+  if (!days.length) return { left: 0, old: 0, expire: 0 };
+  let bs = [];
+  const take = (n) => {
+    for (const b of bs) { if (n <= 0) break; const t = Math.min(n, Math.max(0, b.qty)); b.qty -= t; n -= t; }
+    if (n > 0) { const last = bs[bs.length - 1]; if (last && last.made === bs.cur) last.qty -= n; else bs.push({ made: bs.cur, qty: -n }); }
+  };
+  for (let d = days[0]; d <= dateStr; d = addDays(d, 1)) {
+    bs = bs.filter(b => b.qty > 0 && addDays(b.made, JUWARI_KEEP) >= d);
+    bs.cur = d;
+    let add = 0, sub = 0;
+    for (const r of ins) if (r.date === d) { if (r.qty >= 0) add += r.qty; else sub += -r.qty; }
+    if (add) bs.push({ made: d, qty: add });
+    if (sub) take(sub);
+    if (use[d]) take(use[d]);
+  }
+  const left = bs.reduce((a, b) => a + b.qty, 0);
+  return {
+    left,
+    old: bs.filter(b => b.made < dateStr && b.qty > 0).reduce((a, b) => a + b.qty, 0),
+    expire: bs.filter(b => b.qty > 0 && addDays(b.made, JUWARI_KEEP) <= dateStr).reduce((a, b) => a + b.qty, 0),
+  };
+}
+function juwariNote(dateStr) {
+  const j = juwariSim(dateStr);
+  return "打った日と翌日まで" + (j.old > 0 ? "・うち前日の麺 " + fmtQty(j.old) : "") + (j.expire > 0 ? "・今日で期限 " + fmtQty(j.expire) : "");
+}
 function stockBalances(dateStr) {
   const intake = DB.intake || [];
   const inSum = {};
@@ -611,6 +663,7 @@ function stockBalances(dateStr) {
   for (const it of SI) bal[it.id] = inSum[it.id] - (consSum[it.id] || 0);
   const n = noodleSim(dateStr)[dateStr];
   bal.S_HOSO = n.hoso; bal.S_HIRA = n.hira; bal.S_ATSU = n.atsu; bal.S_NOKORI = n.left;
+  bal.S_JUWARI = juwariSim(dateStr).left;
   return bal;
 }
 function isCountRec(r) { return r.kind === "count" || r.note === "実数合わせ"; }
@@ -789,14 +842,14 @@ function slipLines(slip) {
     for (const col of ["a", "b", "c"]) {
       const q = slip.items[s.row + col] || 0;
       if (q > 0) {
-        const unit = s.price + SIZE_UP[col];
+        const unit = s.price + sizeUp(s, col);
         lines.push({ name: s.name + "・" + SIZE_NAME[col], qty: q, unit, amt: q * unit });
       }
     }
     for (const col of ["d", "e", "f"]) {
       const q = slip.items[s.row + col] || 0;
       if (q > 0) {
-        const unit = s.courseDiff + SIZE_UP[col];
+        const unit = s.courseDiff + sizeUp(s, col);
         lines.push({ name: "└ コースの蕎麦:" + s.name + "・" + SIZE_NAME[col], qty: q, unit, amt: q * unit, courseSel: true });
       }
     }
@@ -826,10 +879,11 @@ function slipWarnings(slip) {
   const c = slip.course || 0, sel = courseSelCount(slip);
   if (c !== sel && (c > 0 || sel > 0)) w.push("コースの数(" + c + ")とコースの蕎麦の合計(" + sel + ")が合いません");
   if ((slip.items["G6"] || 0) > 0) w.push("缶ビールあり。お車を運転されるか確認を");
+  for (const sb of SOBA) if (sb.retired && "abcdef".split("").some(c => slip.items[sb.row + c]) && slip.date >= "2026-12-06") w.push(sb.name + "は提供を終了しています(古い注文票の可能性)。お客さまに確認を");
   for (const k in slip.items) if (slip.items[k] >= QTY_FLAG) w.push("数量" + slip.items[k] + "の品があります。数の確認を");
   if (slip.status !== "paid") {
     const bal = stockBalances(slip.date);
-    const short = allStockItems().filter(it => bal[it.id] < 0);
+    const short = allStockItems().filter(it => !it.retired && bal[it.id] < 0);
     for (const it of short) w.push("在庫不足: " + it.name + "(残 " + fmtQty(bal[it.id]) + it.unit + ")。仕込み入力か実物の確認を");
   }
   return w;
@@ -981,12 +1035,13 @@ function renderEditor() {
     '<div class="courserow"><div class="nm">コースの数</div>' + stepper("C", slip.course, paid) + "</div></section>";
 
   /* 蕎麦グリッド */
-  h += '<section class="block"><h2>蕎　麦 <span class="note">タップ＋1・長押し−1(大盛+400 倍盛+800)</span></h2>' +
+  h += '<section class="block"><h2>蕎　麦 <span class="note">タップ＋1・長押し−1(大盛+400・十割+500/倍盛+800・十割+1,000)</span></h2>' +
     '<table class="sobagrid"><thead><tr><th class="iname"></th>' +
     '<th colspan="3">単　品</th><th colspan="3" style="border-left:1px solid var(--ink);">コースの蕎麦</th></tr>' +
     '<tr><th class="iname"></th><th>普通</th><th>大盛</th><th>倍盛</th>' +
     '<th style="border-left:1px solid var(--ink);">普通</th><th>大盛</th><th>倍盛</th></tr></thead><tbody>';
   for (const s of SOBA) {
+    if (s.retired && !["a", "b", "c", "d", "e", "f"].some(c => slip.items[s.row + c])) continue; // 終了した品は、その品が入った古い伝票だけに出す
     h += '<tr><td class="iname">' + esc(s.name) + zanTag(rem["R" + s.row]) + (s.yomi ? "<small>" + s.yomi + "</small>" : "") + "</td>";
     for (const col of ["a", "b", "c", "d", "e", "f"]) {
       const key = s.row + col;
@@ -1101,8 +1156,8 @@ function bump(slip, key, dir) {
 function itemLabel(key) {
   if (/^B\d+$/.test(key)) { const r = allRetail().find(x => x.id === key); return "物販 " + (r ? r.name : key); }
   if (/^G\d$/.test(key)) { const g = GOODS.find(x => x.id === key); return g ? g.name : key; }
-  const row = Number(key[0]), col = key[1];
-  const sb = SOBA.find(x => x.row === row);
+  const col = key[1];
+  const sb = sobaOf(key[0]);
   return (sb ? sb.name : key) + "・" + SIZE_NAME[col] + ("def".includes(col) ? "(コース)" : "");
 }
 function renderSplit() {
@@ -1820,7 +1875,7 @@ function renderStock() {
     const inq = flow.inQ[it.id] || 0, used = flow.used[it.id] || 0;
     const warn = b <= 0 ? "color:var(--shu);" : "";
     h += '<div class="kv"><span>' + esc(it.name) +
-      ' <span style="color:var(--dim);font-size:11px;display:block;">' + (it.type === "daily" ? (it.id === "S_HOSO" ? "冷用・前日までの分も含む" : it.id === "S_HIRA" ? "釜揚げ用・前日までの分も含む" : it.id === "S_ATSU" ? "温専用・前日までの分も含む" : "毎朝仕込み") : (it.type === "left" ? "冷の期限を過ぎた麺・温蕎麦用" : "繰越")) + "</span></span>" +
+      ' <span style="color:var(--dim);font-size:11px;display:block;">' + (it.type === "daily" ? (it.id === "S_HOSO" ? "冷用・前日までの分も含む" : it.id === "S_HIRA" ? "釜揚げ用・前日までの分も含む" : it.id === "S_ATSU" ? "温専用・前日までの分も含む" : it.id === "S_JUWARI" ? juwariNote(D) : "毎朝仕込み") : (it.type === "left" ? "冷の期限を過ぎた麺・温蕎麦用" : "繰越")) + "</span></span>" +
       '<span style="display:flex;align-items:baseline;">' +
       '<span class="num" style="width:58px;text-align:right;color:var(--dim);">' +
         (canEdit && it.type !== "left" ? '<span class="stnum" data-ein="' + it.id + '">' + (inq ? "+" + fmtQty(inq) : "＋") + "</span>" : (inq ? "+" + fmtQty(inq) : "−")) + "</span>" +
@@ -1849,6 +1904,7 @@ function renderStock() {
   h += '<div class="close-sec"><h2>メニュー別の目安(あと何食・普通盛り換算)</h2>';
   h += '<div class="kv"><span>木琴蕎麦づくしコース</span><b class="num' + (rem["C"] <= 0 ? " warnv" : "") + '">' + rem["C"] + "</b></div>";
   for (const sb of SOBA) {
+    if (sb.retired) continue;
     const n = rem["R" + sb.row];
     h += '<div class="kv"><span>' + esc(sb.name) + '</span><b class="num' + (n <= 0 ? " warnv" : "") + '">' + n + "</b></div>";
   }
@@ -2045,13 +2101,37 @@ function renderStock() {
 /* ---- 読み取り結果の取り込み ---- */
 const VALID_CELLS = (() => {
   const set = new Set();
-  for (let r = 1; r <= 6; r++) for (const c of "abcdef") set.add(r + c);
+  for (const r of SOBA_ROWS) for (const c of "abcdef") set.add(r + c);
   for (const g of GOODS) set.add(g.id);
   return set;
 })();
+/* 読み取り結果の番地(紙の番地)をアプリの番地に直す。様式(KIK-1/KIK-2)ごとに行の並びが違う。
+   様式が書かれていない(手で貼ったJSONなど)ときは、アプリの番地として扱う。
+   品名に「十割」があるのに十割の行にならない(またはその逆)ときは、警告を返す */
+function formCell(cell, form, name) {
+  cell = String(cell || "").trim();
+  const map = FORM_ROWS[form];
+  let out = cell;
+  if (map && /^[1-9][a-f]$/.test(cell)) {
+    const r = map[Number(cell[0])];
+    if (!r) return { bad: true, cell };
+    out = r + cell[1];
+  }
+  let warn = null;
+  if (name && /^[1-9][a-f]$/.test(out)) {
+    const nm = String(name), isJ = out[0] === "7";
+    if (/十割/.test(nm) !== isJ) warn = "読み取り要確認 " + cell + ": 品名「" + nm + "」と番地が合いません(十割かどうか確認を)";
+  }
+  return { cell: out, warn };
+}
+function readForm(data) {
+  const f = String(data["様式"] || data.form || "").toUpperCase().replace(/\s/g, "");
+  return FORM_ROWS[f] ? f : null;
+}
 function importJson(text) {
   let data;
   try { data = JSON.parse(text); } catch (e) { throw new Error("JSONとして読めません: " + e.message); }
+  const form = readForm(data);
   const slip = {
     id: genId(), date: today(), time: nowTime(),
     table: "", status: "open", course: 0, items: {}, pay: null, tendered: null,
@@ -2064,18 +2144,22 @@ function importJson(text) {
   let c = data["コースの数"] ?? data.course ?? data.C ?? 0;
   if (typeof c === "object" && c) c = c["値"] ?? 0;
   slip.course = Math.max(0, Number(c) || 0);
-  const bad = [];
-  const put = (cell, qty) => {
-    cell = String(cell).trim();
+  const bad = [], warns = [];
+  const put = (cell, qty, name) => {
+    const fc = formCell(cell, form, name);
+    cell = fc.cell;
     qty = Number(qty) || 0;
-    if (!VALID_CELLS.has(cell)) { bad.push(cell); return; }
+    if (fc.bad || !VALID_CELLS.has(cell)) { bad.push(String(cell)); return; }
+    if (fc.warn) warns.push(fc.warn);
     if (qty > 0) slip.items[cell] = (slip.items[cell] || 0) + qty;
   };
-  if (Array.isArray(data["注文"])) for (const l of data["注文"]) put(l.cell, l["数"] ?? l.qty);
+  if (form) slip.form = form;
+  if (Array.isArray(data["注文"])) for (const l of data["注文"]) put(l.cell, l["数"] ?? l.qty, l["品名"]);
   else if (Array.isArray(data.items)) for (const l of data.items) put(l.cell, l["数"] ?? l.qty);
   else if (data.items && typeof data.items === "object") for (const k in data.items) put(k, data.items[k]);
   if (bad.length) throw new Error("不明なセル番地: " + bad.join(", "));
   if (!slip.course && !Object.keys(slip.items).length) throw new Error("注文の中身が見つかりません");
+  if (warns.length) slip.readFlags = warns;
   DB.slips.push(slip); save();
   pushSlipNow(slip);
   return slip;
@@ -2177,16 +2261,20 @@ function mergeIntoSlip(slip, data, photoKey) {
   if (!slip.table) { const t = data["卓番号"]; if (t != null) slip.table = String(typeof t === "object" ? (t["値"] ?? "") : t); }
   if (!slip.people) { let p = data["人数"]; if (p != null && typeof p === "object") p = p["値"]; if (p != null) slip.people = Math.max(0, Number(p) || 0); }
   slip.course = (slip.course || 0) + Math.max(0, Number(data["コースの数"]) || 0);
-  const bad = [];
+  const bad = [], warns = [];
+  const form = readForm(data);
   if (Array.isArray(data["注文"])) for (const l of data["注文"]) {
-    const cell = String(l.cell || "").trim();
+    const fc = formCell(l.cell, form, l["品名"]);
+    const cell = fc.cell;
     const q = Number(l["数"] ?? l.qty) || 0;
-    if (!VALID_CELLS.has(cell)) { if (cell) bad.push(cell); continue; }
+    if (fc.bad || !VALID_CELLS.has(cell)) { if (cell) bad.push(cell); continue; }
+    if (fc.warn) warns.push("追加" + fc.warn);
     if (q > 0) { slip.items[cell] = (slip.items[cell] || 0) + q; noteSobaChange(slip, cell, q, true); }
   }
   if (photoKey) (slip.photos = slip.photos || []).push(photoKey);
   const fl = Array.isArray(data.flags) ? data.flags.map(f => "追加読み取り要確認 " + (f.cell || "") + ": " + (f["理由"] || f.reason || "")) : [];
   if (bad.length) fl.push("追加読み取り: 不明なセル " + bad.join(","));
+  fl.push(...warns);
   if (fl.length) slip.readFlags = (slip.readFlags || []).concat(fl);
   save(); pushSlipNow(slip);
 }
@@ -2218,7 +2306,7 @@ async function readShot(inputEl) {
       const slip = importJson(JSON.stringify(out.data));
       if (out.photoKey) slip.photos = [out.photoKey];
       if (Array.isArray(out.data.flags) && out.data.flags.length) {
-        slip.readFlags = out.data.flags.map(f => "読み取り要確認 " + (f.cell || "") + ": " + (f["理由"] || f.reason || ""));
+        slip.readFlags = (slip.readFlags || []).concat(out.data.flags.map(f => "読み取り要確認 " + (f.cell || "") + ": " + (f["理由"] || f.reason || "")));
       }
       save(); pushSlipNow(slip);
       view = { ...view, tab: "slips", mode: "edit", slipId: slip.id };
@@ -3008,8 +3096,8 @@ function renderAttend() {
      slip.boil [{k, n, b}] 釜に入れた蕎麦(b=その釜の時刻。"manual"=「済みにする」)
    「釜に入れた」1回で、その釜を固定し、ひとつ前の釜は茹で上がったものとする。会計済み・取消の伝票は対象外 */
 const POT_CAP = 4;
-const BOIL_KINDS = { cold: "冷（細打ち）", atsu: "温（温用麺）", warmHoso: "温（細打ち）", kama: "釜揚げ（平打ち）" };
-const isSobaKey = k => /^[1-6][a-f]$/.test(k);
+const BOIL_KINDS = { cold: "冷（細打ち）", juwari: "冷（十割）", atsu: "温（温用麺）", warmHoso: "温（細打ち）", kama: "釜揚げ（平打ち）" };
+const isSobaKey = k => /^[1-9][a-f]$/.test(k) && !!sobaOf(k[0]);
 function slipCreated(slip) { return slip.created || Math.floor(Number(slip.id) / 100) || 0; }
 function slipOrd(slip) { return slip.ord != null ? slip.ord : slipCreated(slip); }
 function boiledCount(slip, k) { return (slip.boil || []).filter(x => x.k === k).reduce((a, x) => a + x.n, 0); }
@@ -3053,12 +3141,12 @@ function slipUnits(slip) {
     const row = Number(k[0]), col = k[1];
     times.slice(Math.min(Q, boiledCount(slip, k))).forEach((x, i) => out.push({
       id: slip.id + ":" + k + ":" + i, slip, k, row, col, w: SIZE_MULT[col], t: x.t, add: x.add,
-      cat: row <= 2 ? "cold" : row === 3 ? "kama" : "warm",
+      cat: (sobaOf(row) || {}).boil || "warm",
     }));
   }
   return out;
 }
-const BOIL_RANK = { cold: 0, kama: 1, warm: 2 };
+const BOIL_RANK = { cold: 0, juwari: 1, kama: 2, warm: 3 };
 function boilQueue(dateStr) {
   const units = [];
   for (const sl of boilSlips(dateStr)) units.push(...slipUnits(sl));
@@ -3072,7 +3160,7 @@ function warmPoolState(dateStr) {
   let used = 0;
   for (const sl of DB.slips) {
     if (sl.date !== dateStr || sl.status === "void") continue;
-    for (const x of (sl.boil || [])) if (Number(x.k[0]) >= 4) used += x.n * SIZE_MULT[x.k[1]];
+    for (const x of (sl.boil || [])) if ((sobaOf(x.k[0]) || {}).boil === "warm") used += x.n * SIZE_MULT[x.k[1]];
   }
   return { pool, used };
 }
@@ -3086,7 +3174,7 @@ function planBatches(dateStr, first) {
   let rest = boilQueue(dateStr);
   const { pool, used } = warmPoolState(dateStr);
   let p = used;
-  const kindOf = u => u.cat === "cold" ? "cold" : u.cat === "kama" ? "kama" : warmKindAt(pool, p);
+  const kindOf = u => u.cat === "warm" ? warmKindAt(pool, p) : u.cat;
   const batches = [];
   let guard = 0;
   while (rest.length && guard++ < 500) {
@@ -3120,7 +3208,7 @@ function potNow(dateStr) {
   return { b, items };
 }
 function unitLabel(slip, k) {
-  const sb = SOBA.find(x => x.row === Number(k[0]));
+  const sb = sobaOf(k[0]);
   return (sb ? sb.name : k) + "　" + SIZE_NAME[k[1]] + ("def".includes(k[1]) ? "（コース）" : "");
 }
 function tableLabel(slip) { return slip.table ? (slip.table === "賄い" ? "賄い" : slip.table + "卓") : "卓?"; }
