@@ -362,11 +362,14 @@ function sizeUp(s, col) { return s.sizeUp && s.sizeUp[col] != null ? s.sizeUp[co
 const FORM_ROWS = {
   "KIK-1": { 1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6 },
   "KIK-2": { 1: 1, 2: 7, 3: 2, 4: 4, 5: 5, 6: 6 },
+  "KIK-3": { 1: 1, 2: 7, 3: 2, 4: 4, 5: 5, 6: 6 }, // 2026-12-07〜。蕎麦の行は KIK-2 と同じ。一品に G8 蕎麦がき・G9 蕎麦がきぜんざい
 };
 const GOODS = [
   { id: "G1", name: "蕎麦炊きご飯", note: "1日5食", price: 1200 },
   { id: "G2", name: "出汁巻き卵", note: "", price: 800 },
+  { id: "G8", name: "蕎麦がき", note: "", price: 600 },            // 2026-12-07〜(用紙 KIK-3)
   { id: "G3", name: "炙り蕎麦がき", note: "", price: 700 },
+  { id: "G9", name: "蕎麦がきぜんざい", note: "", price: 700 },    // 2026-12-07〜(用紙 KIK-3)
   { id: "G4", name: "蕎麦ゼリーぜんざい", note: "", price: 400 },
   { id: "G5", name: "トッピング 卵", note: "", price: 150 },
   { id: "G6", name: "缶ビール", note: "お車の確認を", price: 500 },
@@ -463,6 +466,7 @@ const SOBA_RECIPE = {
 const GOODS_RECIPE = {
   G1: [["S_GOHAN", 1], ["S_EGG", 1]], G2: [["S_EGG", 2]], G3: [["S_GAKI", 1]], // 蕎麦炊きご飯は生卵1個付き。出汁巻き卵は生卵2個(2026-11-25〜)
   G4: [["S_ZENZAI", 1]], G5: [["S_EGG", 1]], G6: [["S_BEER", 1]], G7: [["S_NONAL", 1]],
+  G8: [["S_GAKI", 1]], G9: [["S_GAKI", 1]], // 蕎麦がき・蕎麦がきぜんざいも蕎麦がき1人前(ぜんざいのあんこは在庫に入れていない)
 };
 /* 出汁巻き卵は2026-11-24までは「作り置きの出汁巻き卵」の在庫から減らしていた。過去の伝票の計算を変えないよう、日付で切り替える */
 const DASHI_EGG_FROM = "2026-11-25";
@@ -2118,6 +2122,11 @@ function formCell(cell, form, name) {
     out = r + cell[1];
   }
   let warn = null;
+  const norm = t => String(t).replace(/[\s　()（）]/g, "");
+  if (name && /^G\d$/.test(out)) { // 一品:品名が番地の品と違えば警告(KIK-3 は G の並びが番号順でないため)
+    const g = GOODS.find(x => x.id === out);
+    if (g && norm(name) !== norm(g.name)) warn = "読み取り要確認 " + cell + ": 品名「" + name + "」と番地(" + g.name + ")が合いません";
+  }
   if (name && /^[1-9][a-f]$/.test(out)) {
     const nm = String(name), isJ = out[0] === "7";
     if (/十割/.test(nm) !== isJ) warn = "読み取り要確認 " + cell + ": 品名「" + nm + "」と番地が合いません(十割かどうか確認を)";
