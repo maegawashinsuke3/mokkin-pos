@@ -64,3 +64,13 @@
 ## 締めの確定を使うには(2026-11-06追加)
 
 worker.js を新しい版に貼り直して Deploy するだけです(R2 の PHOTOS バインディングは写真保管で設定済みのものをそのまま使います)。
+
+
+## 自動反映(2026-12-15〜)
+
+GitHub の `worker.js` か `wrangler.toml` が更新されると、GitHub Actions(.github/workflows/deploy-worker.yml)が Cloudflare の mokkin-reader に自動で反映します。Cloudflare の「Edit code」に貼り付ける作業は不要になりました(画面で直接直すと、次の自動反映で GitHub の版に戻るので、直すのは GitHub 側だけにする)。
+
+- 必要な設定:GitHub の Settings → Secrets and variables → Actions に `CLOUDFLARE_API_TOKEN`(Cloudflare の「Edit Cloudflare Workers」テンプレートで作ったトークン)と `CLOUDFLARE_ACCOUNT_ID`
+- `wrangler.toml` に D1(DB=mokkin-pos-db)と R2(PHOTOS=mokkin-photos)の結び付けを書いてある。Secret(ANTHROPIC_API_KEY・APP_KEY)は自動反映で消えない。画面で入れた変数(MODEL など)も keep_vars で残す
+- 手で反映し直したいとき:GitHub の Actions タブ →「Cloudflare に反映」→ Run workflow
+- index.html は GitHub Pages なので、GitHub に上がった時点で反映される(従来どおり)

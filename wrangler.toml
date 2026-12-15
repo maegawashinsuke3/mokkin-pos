@@ -1,0 +1,16 @@
+# Cloudflare Worker「mokkin-reader」の設定(GitHub から自動で反映するためのもの)
+name = "mokkin-reader"
+main = "worker.js"
+compatibility_date = "2025-01-01"
+workers_dev = true
+# 画面で設定した変数(MODEL など)を消さない。Secret(APIキー・合言葉)は元から消えない
+keep_vars = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "mokkin-pos-db"
+database_id = "709be66d-ec6a-445b-9dc4-604dede43c38"
+
+[[r2_buckets]]
+binding = "PHOTOS"
+bucket_name = "mokkin-photos"
