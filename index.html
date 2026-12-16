@@ -342,21 +342,31 @@
 
 /* ================= メニューマスタ(品書き確定版 2026-10-20・税込。2026-12-06 十割を追加・釜揚げを終了) ================= */
 const COURSE_PRICE = 3000;
+/* 2026-12-17 品書き改定:三通り盛りの値上げ(二八1,100→1,200・十割1,400→1,500)とコースの廃止。
+   金額は伝票の日付で決まる(過去の伝票は旧価格のまま)。紙はしばらく KIK-3(コース欄あり)を使い続ける */
+const MENU_REV_1217 = "2026-12-17";
+function courseOn(dateStr) { return !dateStr || dateStr < MENU_REV_1217; }
 const SIZE_UP = { a: 0, b: 400, c: 800, d: 0, e: 400, f: 800 }; // 二八の盛り増し。十割は行ごとの sizeUp(+500/+1,000)
 /* 行番号(row)はアプリ内の番地で、過去の伝票の計算を変えないよう変えない。紙の番地との対応は FORM_ROWS。
    boil: 茹でタブの種類(cold=冷・細打ち/juwari=冷・十割/kama=釜揚げ/warm=温) */
 const SIZE_NAME = { a: "普通", b: "大盛", c: "倍盛", d: "普通", e: "大盛", f: "倍盛" };
 const SOBA = [
-  { row: 1, name: "三通り盛り蕎麦（二八）", yomi: "みとおりもりそば", temp: "冷", boil: "cold", price: 1100, courseDiff: 0 },
-  { row: 7, name: "三通り盛り蕎麦（十割）", yomi: "数量限定", temp: "冷", boil: "juwari", price: 1400, courseDiff: 300, sizeUp: { b: 500, c: 1000, e: 500, f: 1000 } }, // 2026-12-06〜
+  { row: 1, name: "三通り盛り蕎麦（二八）", yomi: "みとおりもりそば", temp: "冷", boil: "cold", price: 1100, prices: [["2026-12-17", 1200]], courseDiff: 0 },
+  { row: 7, name: "三通り盛り蕎麦（十割）", yomi: "数量限定", temp: "冷", boil: "juwari", price: 1400, prices: [["2026-12-17", 1500]], courseDiff: 300, sizeUp: { b: 500, c: 1000, e: 500, f: 1000 } }, // 2026-12-06〜
   { row: 2, name: "山かけ蕎麦（冷）", yomi: "", temp: "冷", boil: "cold", price: 1450, courseDiff: 350 },
   { row: 3, name: "釜揚げ蕎麦", yomi: "", temp: "温", boil: "kama", price: 1100, courseDiff: 0, retired: true }, // 2026-12-06 終了(過去の伝票の計算用に残す)
   { row: 4, name: "かけ蕎麦", yomi: "", temp: "温", boil: "warm", price: 1100, courseDiff: 0 },
-  { row: 5, name: "ニラ蕎麦", yomi: "", temp: "温", boil: "warm", price: 1350, courseDiff: 250 },
+  { row: 5, name: "ニラ蕎麦", yomi: "", temp: "温", boil: "warm", price: 1350, courseDiff: 250, paused: "冬はお休み" }, // 休止中:伝票には出すが「休止中」と警告。春に再開するときは paused を消す
   { row: 6, name: "山かけ蕎麦（温）", yomi: "", temp: "温", boil: "warm", price: 1450, courseDiff: 350 },
 ];
 const SOBA_ROWS = SOBA.map(s => s.row);
 function sobaOf(row) { return SOBA.find(s => s.row === Number(row)); }
+/* 伝票の日付での基本価格。prices=[["適用開始日", 価格], ...](古い順) */
+function sobaPrice(s, dateStr) {
+  let p = s.price;
+  for (const [d, v] of (s.prices || [])) if (!dateStr || dateStr >= d) p = v;
+  return p;
+}
 function sizeUp(s, col) { return s.sizeUp && s.sizeUp[col] != null ? s.sizeUp[col] : SIZE_UP[col]; }
 /* 紙の注文票の行番号 → アプリの行番号(様式ごと)。KIK-2(2026-12-06〜):釜揚げの行を外し、2行目に十割を足した */
 const FORM_ROWS = {
@@ -370,7 +380,7 @@ const GOODS = [
   { id: "G8", name: "蕎麦がき", note: "", price: 600 },            // 2026-12-07〜(用紙 KIK-3)
   { id: "G3", name: "炙り蕎麦がき", note: "", price: 700 },
   { id: "G9", name: "蕎麦がきぜんざい", note: "", price: 700 },    // 2026-12-07〜(用紙 KIK-3)
-  { id: "G4", name: "蕎麦ゼリーぜんざい", note: "", price: 400 },
+  { id: "G4", name: "蕎麦ゼリーぜんざい", note: "", price: 400, paused: "冬は休止" }, // 2026-12-17 品書きから外した(冬)。再開するときは paused を消す
   { id: "G5", name: "トッピング 卵", note: "", price: 150 },
   { id: "G6", name: "缶ビール", note: "お車の確認を", price: 500 },
   { id: "G7", name: "缶ノンアルコールビール", note: "", price: 400 },
@@ -846,7 +856,7 @@ function slipLines(slip) {
     for (const col of ["a", "b", "c"]) {
       const q = slip.items[s.row + col] || 0;
       if (q > 0) {
-        const unit = s.price + sizeUp(s, col);
+        const unit = sobaPrice(s, slip.date) + sizeUp(s, col);
         lines.push({ name: s.name + "・" + SIZE_NAME[col], qty: q, unit, amt: q * unit });
       }
     }
@@ -883,6 +893,11 @@ function slipWarnings(slip) {
   const c = slip.course || 0, sel = courseSelCount(slip);
   if (c !== sel && (c > 0 || sel > 0)) w.push("コースの数(" + c + ")とコースの蕎麦の合計(" + sel + ")が合いません");
   if ((slip.items["G6"] || 0) > 0) w.push("缶ビールあり。お車を運転されるか確認を");
+  if (!courseOn(slip.date) && (c > 0 || sel > 0)) w.push("木琴蕎麦づくしコースは2026-12-17で終了しています(古い注文票のコース欄の可能性)。お客さまに確認を");
+  if (slip.status !== "paid" && slip.status !== "void") {
+    for (const sb of SOBA) if (sb.paused && "abcdef".split("").some(c => slip.items[sb.row + c])) w.push(sb.name + "は休止中です(" + sb.paused + ")。お客さまに確認を");
+    for (const g of GOODS) if (g.paused && slip.items[g.id]) w.push(g.name + "は休止中です(" + g.paused + ")。お客さまに確認を");
+  }
   for (const sb of SOBA) if (sb.retired && "abcdef".split("").some(c => slip.items[sb.row + c]) && slip.date >= "2026-12-06") w.push(sb.name + "は提供を終了しています(古い注文票の可能性)。お客さまに確認を");
   for (const k in slip.items) if (slip.items[k] >= QTY_FLAG) w.push("数量" + slip.items[k] + "の品があります。数の確認を");
   if (slip.status !== "paid") {
@@ -1035,19 +1050,22 @@ function renderEditor() {
   const rem = menuRemaining(slip.date);
 
   /* コース */
-  h += '<section class="block"><h2>木琴蕎麦づくしコース <span class="note">' + yen(COURSE_PRICE) + '・蕎麦はコースの蕎麦欄で</span>' + zanTag(rem["C"]) + '</h2>' +
+  /* コースは 2026-12-17 で終了。それ以降の伝票では、コースが入っているときだけ出す */
+  const showCourse = courseOn(slip.date) || (slip.course || 0) > 0 || courseSelCount(slip) > 0;
+  if (showCourse) h += '<section class="block"><h2>木琴蕎麦づくしコース <span class="note">' + yen(COURSE_PRICE) + '・蕎麦はコースの蕎麦欄で</span>' + (courseOn(slip.date) ? zanTag(rem["C"]) : '<span class="note" style="color:var(--shu);">・12/17で終了</span>') + '</h2>' +
     '<div class="courserow"><div class="nm">コースの数</div>' + stepper("C", slip.course, paid) + "</div></section>";
+  const cols = showCourse ? ["a", "b", "c", "d", "e", "f"] : ["a", "b", "c"];
 
   /* 蕎麦グリッド */
   h += '<section class="block"><h2>蕎　麦 <span class="note">タップ＋1・長押し−1(大盛+400・十割+500/倍盛+800・十割+1,000)</span></h2>' +
     '<table class="sobagrid"><thead><tr><th class="iname"></th>' +
-    '<th colspan="3">単　品</th><th colspan="3" style="border-left:1px solid var(--ink);">コースの蕎麦</th></tr>' +
+    '<th colspan="3">単　品</th>' + (showCourse ? '<th colspan="3" style="border-left:1px solid var(--ink);">コースの蕎麦</th>' : '') + '</tr>' +
     '<tr><th class="iname"></th><th>普通</th><th>大盛</th><th>倍盛</th>' +
-    '<th style="border-left:1px solid var(--ink);">普通</th><th>大盛</th><th>倍盛</th></tr></thead><tbody>';
+    (showCourse ? '<th style="border-left:1px solid var(--ink);">普通</th><th>大盛</th><th>倍盛</th>' : '') + '</tr></thead><tbody>';
   for (const s of SOBA) {
     if (s.retired && !["a", "b", "c", "d", "e", "f"].some(c => slip.items[s.row + c])) continue; // 終了した品は、その品が入った古い伝票だけに出す
-    h += '<tr><td class="iname">' + esc(s.name) + zanTag(rem["R" + s.row]) + (s.yomi ? "<small>" + s.yomi + "</small>" : "") + "</td>";
-    for (const col of ["a", "b", "c", "d", "e", "f"]) {
+    h += '<tr><td class="iname">' + esc(s.name) + (s.paused ? '<span class="note" style="color:var(--shu);"> 休止中</span>' : zanTag(rem["R" + s.row])) + (s.yomi ? "<small>" + s.yomi + "</small>" : "") + "</td>";
+    for (const col of cols) {
       const key = s.row + col;
       const q = slip.items[key] || 0;
       const style = col === "d" ? ' style="border-left:1px solid var(--ink);"' : "";
@@ -1060,7 +1078,7 @@ function renderEditor() {
   /* 一品 */
   h += '<section class="block"><h2>一品・トッピング・飲み物</h2><div class="goods">';
   for (const g of GOODS) {
-    h += '<div class="gitem"><div class="nm">' + esc(g.name) + zanTag(rem[g.id]) + "<small>" + yen(g.price) + (g.note ? "・" + esc(g.note) : "") + "</small></div>" + stepper(g.id, slip.items[g.id] || 0, paid) + "</div>";
+    h += '<div class="gitem"><div class="nm">' + esc(g.name) + (g.paused ? '<span class="note" style="color:var(--shu);"> 休止中</span>' : zanTag(rem[g.id])) + "<small>" + yen(g.price) + (g.note ? "・" + esc(g.note) : "") + "</small></div>" + stepper(g.id, slip.items[g.id] || 0, paid) + "</div>";
   }
   h += "</div></section>";
 
@@ -1906,13 +1924,14 @@ function renderStock() {
 
   const rem = menuRemaining(D);
   h += '<div class="close-sec"><h2>メニュー別の目安(あと何食・普通盛り換算)</h2>';
-  h += '<div class="kv"><span>木琴蕎麦づくしコース</span><b class="num' + (rem["C"] <= 0 ? " warnv" : "") + '">' + rem["C"] + "</b></div>";
+  if (courseOn(D)) h += '<div class="kv"><span>木琴蕎麦づくしコース</span><b class="num' + (rem["C"] <= 0 ? " warnv" : "") + '">' + rem["C"] + "</b></div>";
   for (const sb of SOBA) {
-    if (sb.retired) continue;
+    if (sb.retired || sb.paused) continue;
     const n = rem["R" + sb.row];
     h += '<div class="kv"><span>' + esc(sb.name) + '</span><b class="num' + (n <= 0 ? " warnv" : "") + '">' + n + "</b></div>";
   }
   for (const g of GOODS) {
+    if (g.paused) continue;
     const n = rem[g.id];
     h += '<div class="kv"><span>' + esc(g.name) + '</span><b class="num' + (n <= 0 ? " warnv" : "") + '">' + n + "</b></div>";
   }
