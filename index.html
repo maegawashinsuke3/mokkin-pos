@@ -314,10 +314,10 @@
 <dialog id="dlgSettings" style="width:min(560px,92vw);">
   <p style="font-weight:700;margin-bottom:10px;">設定</p>
   <p style="font-size:14px;margin-bottom:6px;">読み取りサーバーURL(Cloudflare WorkerのURL)</p>
-  <input id="inReader" style="width:100%;border:1px solid var(--ink);background:#fff;padding:8px;font-size:14px;" placeholder="https://mokkin-reader.◯◯◯.workers.dev">
-  <p style="color:var(--dim);font-size:12px;margin:8px 0 10px;">未設定の間は撮影ボタンが使えません。手入力と読み取り貼り付けはいつでも使えます。</p>
+  <input id="inReader" style="width:100%;border:1px solid var(--ink);background:#fff;padding:8px;font-size:14px;" placeholder="空のまま保存すると標準のURLに戻ります">
+  <p style="color:var(--dim);font-size:12px;margin:8px 0 10px;">URLは最初から入っています(触らなくて大丈夫です)。下の合言葉を入れるまでは、撮影の読み取りと他の端末との共有が使えません。</p>
   <p style="font-size:14px;margin-bottom:6px;">読み取りの合言葉(Workerの APP_KEY と同じ文字列)</p>
-  <input id="inAppKey" style="width:100%;border:1px solid var(--ink);background:#fff;padding:8px;font-size:14px;" placeholder="設定した場合のみ">
+  <input id="inAppKey" style="width:100%;border:1px solid var(--ink);background:#fff;padding:8px;font-size:14px;" placeholder="必ず入れてください">
   <p style="font-size:14px;margin:10px 0 6px;">アプリのパスワード(英数字4〜12文字・空にすればロックなし)</p>
   <input id="inPin" autocomplete="off" style="width:100%;border:1px solid var(--ink);background:#fff;padding:8px;font-size:14px;" placeholder="例: mokkin">
   <p style="color:var(--dim);font-size:12px;margin:8px 0 14px;">パスワードは1日1回、その日最初に開いた時だけ聞かれます。変更も解除もこの欄でいつでもできます。忘れた場合はブラウザのサイトデータ消去でリセット(共有台帳があれば伝票は再取得されます)。</p>
@@ -747,11 +747,12 @@ let DB = load();
 /* ================= 共有台帳との同期 =================
    readerUrl が設定されていれば、同じWorkerの /state /slip /intake /meta を使って
    複数端末で台帳を共有する。書き込みは即時送信、失敗分は pending に貯めて再送。 */
-function remoteOn() { const c = loadCfg(); return !!c.readerUrl; }
+/* サーバーURLは標準で入っているので、つながるかどうかは合言葉の有無で決まる(2026-12-19) */
+function remoteOn() { const c = loadCfg(); return !!(c.readerUrl && c.appKey); }
 function setSync(ok, msg) {
   const el = document.getElementById("syncDot");
   if (!el) return;
-  if (!remoteOn()) { el.textContent = "共有なし"; el.style.color = "var(--shu)"; el.title = "この端末は共有台帳につながっていません(設定でサーバーURLと合言葉を入れてください)"; return; }
+  if (!remoteOn()) { el.textContent = "共有なし"; el.style.color = "var(--shu)"; el.title = "この端末は共有台帳につながっていません(設定で合言葉を入れてください)"; return; }
   if (ok) { el.textContent = "共有✓"; el.style.color = "var(--dim)"; }
   else { el.textContent = "未同期"; el.style.color = "var(--shu)"; el.title = msg || ""; }
 }
@@ -1630,7 +1631,7 @@ function renderClose() {
   const bl = document.getElementById("btnLock");
   if (bl) bl.onclick = () => {
     if (openSlips.length) { alert("未会計の伝票が " + openSlips.length + " 件あります。会計するか削除してから確定してください。"); return; }
-    if (!remoteOn()) { alert("この端末は共有台帳につながっていないため、締めを確定できません。\n右上の「設定」でサーバーURLと合言葉を入れてから、もう一度押してください。"); return; }
+    if (!remoteOn()) { alert("この端末は共有台帳につながっていないため、締めを確定できません。\n右上の「設定」で合言葉を入れてから、もう一度押してください。"); return; }
     if (DB.pending && DB.pending.length) { alert("まだ共有台帳に送れていない記録が " + DB.pending.length + " 件あります(右上が「未同期」)。\n通信と「設定」の合言葉を確認して、「共有✓」になってから確定してください。"); flushPending(); return; }
     confirmDlg(dlabel(D) + " の締めを確定しますか?(売上 " + yen(sales) + "・差額 " + (diff > 0 ? "+" : "") + yen(diff) + ")", async () => {
       if (!DB.locks) DB.locks = {};
@@ -2212,8 +2213,12 @@ document.getElementById("pasteYes").onclick = () => {
 
 /* ---- 設定(読み取りサーバー) ---- */
 const CFG_KEY = "kikkin_pos_cfg_v1";
+const DEFAULT_READER_URL = "https://mokkin-reader.mokkin-yoyaku.workers.dev"; // 合言葉は公開ファイルなので絶対に書かない
 function loadCfg() {
-  try { return JSON.parse(localStorage.getItem(CFG_KEY)) || {}; } catch (e) { return {}; }
+  let c = {};
+  try { c = JSON.parse(localStorage.getItem(CFG_KEY)) || {}; } catch (e) {}
+  if (!c.readerUrl) c.readerUrl = DEFAULT_READER_URL;
+  return c;
 }
 function saveCfg(c) { try { localStorage.setItem(CFG_KEY, JSON.stringify(c)); } catch (e) {} }
 const dlgSettings = document.getElementById("dlgSettings");
@@ -2244,14 +2249,14 @@ function queueLocalUpload() {
 function queueOpNoFlush(path, body) { if (!DB.pending) DB.pending = []; DB.pending.push({ path, body }); }
 document.getElementById("setYes").onclick = () => {
   const c = loadCfg();
-  const wasOff = !c.readerUrl;
-  c.readerUrl = document.getElementById("inReader").value.trim();
+  const wasOff = !remoteOn();
+  c.readerUrl = document.getElementById("inReader").value.trim() || DEFAULT_READER_URL;
   c.appKey = document.getElementById("inAppKey").value.trim();
   const pin = document.getElementById("inPin").value.trim();
   if (pin && !/^[A-Za-z0-9]{4,12}$/.test(pin)) { alert("パスワードは英数字4〜12文字にしてください"); return; }
   c.pin = pin;
   saveCfg(c); dlgSettings.close();
-  if (wasOff && c.readerUrl && ((DB.slips || []).length || (DB.intake || []).length)) {
+  if (wasOff && remoteOn() && ((DB.slips || []).length || (DB.intake || []).length)) {
     const n = queueLocalUpload();
     if (n) alert("この端末だけにあった記録(伝票 " + (DB.slips || []).length + " 件など)を共有台帳に送ります。");
   }
@@ -2266,20 +2271,20 @@ const busy = document.getElementById("busy");
 let mergeTarget = null; // 追加読み取りの合算先伝票ID
 function startShot() {
   if (isLocked(today())) { lockedAlert(today()); return; }
-  if (!loadCfg().readerUrl) { openSettings(); return; }
+  if (!remoteOn()) { openSettings(); return; }
   mergeTarget = null;
   camInput.value = "";
   camInput.click();
 }
 function startLib() {
   if (isLocked(today())) { lockedAlert(today()); return; }
-  if (!loadCfg().readerUrl) { openSettings(); return; }
+  if (!remoteOn()) { openSettings(); return; }
   mergeTarget = null;
   libInput.value = "";
   libInput.click();
 }
 function startAddShot(slipId) {
-  if (!loadCfg().readerUrl) { openSettings(); return; }
+  if (!remoteOn()) { openSettings(); return; }
   mergeTarget = slipId;
   camInput.value = "";
   camInput.click();
@@ -2380,7 +2385,7 @@ let ATT = (() => { try { return JSON.parse(localStorage.getItem(ATT_KEY)) || nul
 let attErr = "";
 function saveAtt() { try { localStorage.setItem(ATT_KEY, JSON.stringify(ATT)); } catch (e) {} }
 async function fetchAtt() {
-  if (!remoteOn()) { attErr = "この端末は共有台帳につながっていません(右上の「設定」でサーバーURLと合言葉を入れてください)"; return; }
+  if (!remoteOn()) { attErr = "この端末は共有台帳につながっていません(右上の「設定」で合言葉を入れてください)"; return; }
   try {
     const out = await api("/att/state", "GET");
     ATT = { staff: out.staff || [], punches: out.punches || [], fixes: out.fixes || [], meta: out.meta || {},
@@ -2597,7 +2602,7 @@ function askPinList(title, list, sub) {
   });
 }
 async function attPost(path, body) {
-  if (!remoteOn()) throw new Error("この端末は共有台帳につながっていません。右上の「設定」でサーバーURLと合言葉を入れてください");
+  if (!remoteOn()) throw new Error("この端末は共有台帳につながっていません。右上の「設定」で合言葉を入れてください");
   return api(path, "POST", body);
 }
 
